@@ -21,6 +21,8 @@ button.warn { background: #e65100; }
 .player { border: 1px solid #333; border-radius: 10px; padding: 10px; margin-bottom: 10px; }
 .player h3 { font-size: 15px; margin-bottom: 6px; }
 .player h3 .tag { background: gold; color: #000; font-size: 11px; padding: 1px 6px; border-radius: 8px; }
+.idchip { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; font-size: 15px; vertical-align: middle; margin-right: 4px; }
+.seat { color: #aaa; font-size: 12px; margin-right: 4px; }
 .cards { display: flex; gap: 5px; flex-wrap: wrap; margin: 6px 0; }
 .card { width: 40px; height: 56px; background: #fff; color: #222; border-radius: 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-weight: bold; cursor: pointer; font-size: 15px; }
 .card.red { color: #d32f2f; }
@@ -61,6 +63,8 @@ label { font-size: 12px; color: #aaa; display: block; margin-bottom: 3px; }
 const $ = (id) => document.getElementById(id);
 let roomId = '', token = '', state = null, selDeckCard = null, selSeat = null;
 const PRESETS = ['fiveSmall', 'fiveFlower', 'bomb', 'niuniu', 'bull9', 'bull8', 'bull7', 'bull6', 'bull5', 'bull4', 'bull3', 'bull2', 'bull1', 'noBull'];
+const SEAT_NAMES = ['一号位', '二号位', '三号位', '四号位', '五号位', '六号位'];
+const seatName = (seat) => SEAT_NAMES[seat] || ((seat + 1) + '号位');
 async function api(path, method, body) {
   const r = await fetch(path, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : null });
   const j = await r.json().catch(() => ({}));
@@ -101,7 +105,7 @@ function render() {
   state.players.forEach((p) => {
     const div = document.createElement('div');
     div.className = 'player';
-    div.innerHTML = `<h3>${p.nickname} ${p.isDealer ? '<span class="tag">庄</span>' : ''} ${p.isHost ? '👑' : ''} · 🪙 ${p.chips} · 下注 ${p.bet} ${p.preset ? `· 预设：<b style="color:#ffd54f">${state.presets[p.preset]}</b>` : ''} ${p.eval ? `· ${p.eval.name}` : ''}</h3>
+    div.innerHTML = `<h3><span class="seat">${seatName(p.seat)}</span><span class="idchip" style="background:${p.color || '#555'}" title="${p.color || ''}">${p.avatar || '🙂'}</span>${p.nickname} ${p.isDealer ? '<span class="tag">庄</span>' : ''} ${p.isHost ? '👑' : ''} · 🪙 ${p.chips} · 下注 ${p.bet} ${p.preset ? `· 预设：<b style="color:#ffd54f">${state.presets[p.preset]}</b>` : ''} ${p.eval ? `· ${p.eval.name}` : ''}</h3>
       <div class="cards">${p.hand ? p.hand.map((c, i) => cardHtml(c, '')).join('') : '<span style="color:#888">未发牌</span>'}</div>
       <div class="row">
         <select data-preset="${p.id}"><option value="">预设下局牌型…</option>${PRESETS.map((k) => `<option value="${k}" ${p.preset === k ? 'selected' : ''}>${state.presets[k]}</option>`).join('')}</select>

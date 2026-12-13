@@ -36,6 +36,8 @@ input, select { font-family: inherit; font-size: 16px; padding: 10px; border-rad
 .seat.me .avatar { border-color: #fff; box-shadow: 0 0 0 3px #ffd54f; }
 .seat.offline .avatar { opacity: .45; }
 .seat .name { font-size: 12px; margin-top: 3px; text-shadow: 0 1px 2px rgba(0,0,0,.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.seat .seatno { font-size: 11px; color: #e0e0e0; text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+.seat .avatar .ava { font-size: 26px; line-height: 1; }
 .seat .chips { font-size: 11px; color: #ffd54f; text-shadow: 0 1px 2px rgba(0,0,0,.6); }
 .dealer-badge { position: absolute; top: -8px; right: 2px; background: gold; color: #7a5c00; font-size: 12px; font-weight: bold; border-radius: 50%; width: 22px; height: 22px; line-height: 22px; box-shadow: 0 2px 4px rgba(0,0,0,.4); }
 .bubble { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); background: #fff; color: #222; font-size: 12px; padding: 4px 8px; border-radius: 12px; white-space: nowrap; margin-bottom: 4px; box-shadow: 0 2px 6px rgba(0,0,0,.3); z-index: 5; }
@@ -80,6 +82,27 @@ input, select { font-family: inherit; font-size: 16px; padding: 10px; border-rad
 .linkbox { background: #f5f5f5; border-radius: 8px; padding: 10px; word-break: break-all; font-size: 13px; margin: 8px 0; }
 .disc-banner { background: #c62828; color: #fff; text-align: center; padding: 8px; font-size: 14px; position: sticky; top: 0; z-index: 40; }
 .waiting { text-align: center; color: #ffe082; font-size: 14px; margin-top: 8px; }
+/* --- deal flight (item 1) --- */
+#dealLayer { position: absolute; inset: 0; pointer-events: none; z-index: 30; overflow: visible; }
+.deal-fly { position: absolute; width: 34px; height: 48px; background: linear-gradient(135deg, #b71c1c, #7f0000); color: #fff; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: bold; box-shadow: 0 3px 8px rgba(0,0,0,.45); will-change: transform; }
+.deal-fly.big { width: 52px; height: 74px; font-size: 22px; border-radius: 8px; }
+.deck-pile { position: absolute; left: 50%; top: 46%; transform: translate(-50%,-50%); width: 34px; height: 48px; background: linear-gradient(135deg, #b71c1c, #7f0000); border-radius: 6px; box-shadow: 0 3px 8px rgba(0,0,0,.45); z-index: 1; }
+/* --- rub / flip reveal (item 2) --- */
+.cards { perspective: 800px; }
+.pcard { overflow: hidden; }
+.pcard .rub-back { position: absolute; inset: 0; background: linear-gradient(135deg, #b71c1c, #7f0000); color: #fff; font-size: 22px; display: flex; align-items: center; justify-content: center; border-radius: 8px; clip-path: inset(0 0 0 var(--peek, 0%)); transition: clip-path .25s ease; }
+#myHand.rubbing .pcard .rub-back { transition: none; }
+.pcard.rub-card { touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
+.pcard.rub-card:active { cursor: grabbing; }
+@keyframes cardFlipIn { from { transform: rotateY(90deg); opacity: .4; } to { transform: rotateY(0deg); opacity: 1; } }
+.pcard.flip-in { animation: cardFlipIn .45s ease both; }
+@keyframes seatRevealPop { 0% { transform: scale(.6) translateY(6px); opacity: 0; } 60% { transform: scale(1.08) translateY(0); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+.seat .bulltag.reveal-pop, .seat .seat-hand.reveal-pop { animation: seatRevealPop .45s ease both; display: inline-block; }
+.seat .seat-hand { font-size: 10px; margin-top: 2px; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.6); white-space: nowrap; }
+@keyframes bullPop { 0% { transform: scale(.5); opacity: 0; } 70% { transform: scale(1.1); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+.bull-badge.flip-in { animation: bullPop .4s ease both; }
+body { overflow-x: hidden; }
+@media (max-width: 400px) { .pcard { width: 48px; height: 70px; } .deal-fly.big { width: 48px; height: 70px; } }
 </style>
 </head>
 <body>
@@ -190,10 +213,16 @@ const $ = (id) => document.getElementById(id);
 const SUIT_SYM = { S: '♠', H: '♥', C: '♣', D: '♦' };
 const PHRASES = ['快点啊，等到花儿都谢了', '我这把稳了', '这牌也太烂了', '庄家手下留情', '跟你拼了！', '哈哈，牛牛！', '再来一把', '运气也是实力'];
 const EMOTES = ['😂', '😭', '😎', '🔥', '👍', '😡', '🎉', '🤔'];
+const SEAT_NAMES = ['一号位', '二号位', '三号位', '四号位', '五号位', '六号位'];
+const seatName = (s) => SEAT_NAMES[s] || ((s + 1) + '号位');
 let session = JSON.parse(localStorage.getItem('niuniu_session') || 'null');
 let state = null, es = null, esOk = false, pollTimer = null, cdTimer = null;
 let muted = localStorage.getItem('niuniu_muted') === '1';
 let lastPhase = '', lastChatId = '', shownSettleRound = 0;
+let firstRender = true, lastDealKey = '', dealPending = false;
+let prevMeRevealed = null, animateMyFlip = false, animateMyFlipKey = '';
+let prevRevealedMap = {};
+let savedNickname = (localStorage.getItem('niuniu_nickname') || '').trim();
 
 // ---------- sound ----------
 let actx = null;
@@ -250,19 +279,38 @@ const params = new URLSearchParams(location.search);
 const inviteRoom = (params.get('room') || '').toUpperCase();
 $('tabCreate').onclick = () => { $('tabCreate').classList.add('active'); $('tabJoin').classList.remove('active'); $('paneCreate').classList.remove('hidden'); $('paneJoin').classList.add('hidden'); };
 $('tabJoin').onclick = () => { $('tabJoin').classList.add('active'); $('tabCreate').classList.remove('active'); $('paneJoin').classList.remove('hidden'); $('paneCreate').classList.add('hidden'); };
+if (savedNickname) { if (!$('cNick').value) $('cNick').value = savedNickname; if (!$('jNick').value) $('jNick').value = savedNickname; }
 if (inviteRoom) {
   $('tabJoin').click();
   $('jRoom').value = inviteRoom;
   $('inviteBanner').classList.remove('hidden');
   $('inviteBanner').textContent = `你被邀请加入房间 ${inviteRoom}，输昵称即可入座`;
 }
+async function autoJoinInvite() {
+  // One-tap join: saved nickname + no session conflict -> straight into the table.
+  try {
+    const j = await api(`/api/rooms/${inviteRoom}/rejoin`, 'POST', { nickname: savedNickname });
+    session = { roomId: j.roomId, playerId: j.playerId, nickname: savedNickname };
+    localStorage.setItem('niuniu_session', JSON.stringify(session));
+    enterTable();
+  } catch (e) {
+    // Fall back to the lobby Join tab (already shown, room prefilled) with the error.
+    $('tabJoin').click();
+    $('jRoom').value = inviteRoom;
+    $('lobbyErr').textContent = e.message || '加入失败，请重试';
+  }
+}
 if (session && inviteRoom && inviteRoom !== session.roomId) {
   $('choiceBox').classList.remove('hidden');
   $('choiceText').textContent = `你当前在房间 ${session.roomId} 的牌桌上。邀请链接指向房间 ${inviteRoom}。`;
   $('btnJoinNew').onclick = () => { session = null; localStorage.removeItem('niuniu_session'); $('choiceBox').classList.add('hidden'); };
   $('btnBackOld').onclick = () => { enterTable(); };
+} else if (session && inviteRoom && inviteRoom === session.roomId) {
+  enterTable();
 } else if (session && !inviteRoom) {
   enterTable();
+} else if (inviteRoom && savedNickname) {
+  autoJoinInvite();
 }
 $('btnCreate').onclick = async () => {
   const nick = $('cNick').value.trim();
@@ -270,6 +318,7 @@ $('btnCreate').onclick = async () => {
     const j = await api('/api/rooms', 'POST', { nickname: nick, adminPassword: $('cPass').value, basePoints: +$('cBase').value, initialChips: +$('cChips').value, betCap: +$('cCap').value, totalRounds: +$('cRounds').value });
     session = { roomId: j.roomId, playerId: j.playerId, nickname: nick };
     localStorage.setItem('niuniu_session', JSON.stringify(session));
+    if (nick) { localStorage.setItem('niuniu_nickname', nick); savedNickname = nick; }
     enterTable();
   } catch (e) { $('lobbyErr').textContent = e.message; }
 };
@@ -280,6 +329,7 @@ $('btnJoin').onclick = async () => {
     const j = await api(`/api/rooms/${roomId}/rejoin`, 'POST', { nickname: nick });
     session = { roomId: j.roomId, playerId: j.playerId, nickname: nick };
     localStorage.setItem('niuniu_session', JSON.stringify(session));
+    if (nick) { localStorage.setItem('niuniu_nickname', nick); savedNickname = nick; }
     enterTable();
   } catch (e) { $('lobbyErr').textContent = e.message; }
 };
@@ -293,6 +343,106 @@ $('btnLeave').onclick = () => {
   session = null; localStorage.removeItem('niuniu_session');
   $('table').classList.add('hidden'); $('lobby').classList.remove('hidden');
 };
+
+// ---------- deal flight + rub/flip helpers (items 1 & 2) ----------
+function myCardHtml(c, idx, faceDown, flipDelayMs) {
+  if (!c) return `<div class="pcard back">?</div>`;
+  const red = c.suit === 'H' || c.suit === 'D';
+  const label = { 1: 'A', 11: 'J', 12: 'Q', 13: 'K' }[c.rank] || c.rank;
+  const flipCls = flipDelayMs != null ? ' flip-in' : '';
+  const style = flipDelayMs != null ? ` style="animation-delay:${flipDelayMs}ms"` : '';
+  if (!faceDown) return `<div class="pcard ${red ? 'red' : ''}${flipCls}"${style}><div>${label}</div><div class="suit">${SUIT_SYM[c.suit]}</div></div>`;
+  // Face-down: real face underneath, red back on top; --peek clips the back away under the pointer.
+  return `<div class="pcard ${red ? 'red' : ''} rub-card${flipCls}" data-idx="${idx}" style="--peek:0%${flipDelayMs != null ? `;animation-delay:${flipDelayMs}ms` : ''}"><div>${label}</div><div class="suit">${SUIT_SYM[c.suit]}</div><div class="rub-back">?</div></div>`;
+}
+function playDealAnimation() {
+  try {
+    const wrap = document.querySelector('.table-wrap');
+    const felt = $('felt');
+    if (!wrap || !felt) return;
+    const wrapRect = wrap.getBoundingClientRect();
+    const feltRect = felt.getBoundingClientRect();
+    const deckX = feltRect.left + feltRect.width / 2 - wrapRect.left;
+    const deckY = feltRect.top + feltRect.height * 0.46 - wrapRect.top;
+    const layer = document.createElement('div');
+    layer.id = 'dealLayer';
+    wrap.appendChild(layer);
+    const targets = [];
+    // One card to each other occupied seat.
+    felt.querySelectorAll('.seat:not(.me) .avatar').forEach((av) => {
+      const r = av.getBoundingClientRect();
+      targets.push({ x: r.left + r.width / 2 - wrapRect.left, y: r.top + r.height / 2 - wrapRect.top, big: false });
+    });
+    // Five cards to my hand.
+    document.querySelectorAll('#myHand .pcard').forEach((el) => {
+      const r = el.getBoundingClientRect();
+      targets.push({ x: r.left + r.width / 2 - wrapRect.left, y: r.top + r.height / 2 - wrapRect.top, big: true });
+    });
+    if (!targets.length) { layer.remove(); return; }
+    targets.forEach((t, i) => {
+      const d = document.createElement('div');
+      d.className = 'deal-fly' + (t.big ? ' big' : '');
+      d.textContent = '?';
+      const w = t.big ? 52 : 34, h = t.big ? 74 : 48;
+      d.style.left = (deckX - w / 2) + 'px';
+      d.style.top = (deckY - h / 2) + 'px';
+      d.style.transition = 'none';
+      layer.appendChild(d);
+      const dx = t.x - deckX, dy = t.y - deckY;
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          d.style.transition = `transform .45s cubic-bezier(.2,.7,.3,1) ${i * 110}ms`;
+          d.style.transform = `translate(${dx}px, ${dy}px)`;
+        });
+      });
+    });
+    setTimeout(() => layer.remove(), targets.length * 110 + 900);
+  } catch (e) { /* animation is presentation-only; never break render */ }
+}
+// Rub-to-peek: pointer drag across a face-down card wipes its back away locally.
+let rubbing = false, rubCardEl = null;
+function setPeek(card, clientX) {
+  if (!card) return;
+  const r = card.getBoundingClientRect();
+  const pct = Math.max(0, Math.min(100, ((clientX - r.left) / r.width) * 100));
+  card.style.setProperty('--peek', pct + '%');
+}
+function clearPeek() {
+  document.querySelectorAll('#myHand .rub-card').forEach((el) => el.style.setProperty('--peek', '0%'));
+  rubbing = false; rubCardEl = null;
+  $('myHand').classList.remove('rubbing');
+}
+function rubCardAt(clientX, clientY) {
+  const el = document.elementFromPoint(clientX, clientY);
+  const card = el && el.closest ? el.closest('.rub-card') : null;
+  if (card && card !== rubCardEl && rubCardEl) rubCardEl.style.setProperty('--peek', '0%');
+  rubCardEl = card;
+  if (card) setPeek(card, clientX);
+}
+(function attachRub() {
+  const mh = $('myHand');
+  mh.addEventListener('touchstart', (e) => {
+    const card = e.target.closest ? e.target.closest('.rub-card') : null;
+    if (!card) return;
+    e.preventDefault();
+    rubbing = true; mh.classList.add('rubbing'); rubCardEl = card; setPeek(card, e.touches[0].clientX);
+  }, { passive: false });
+  mh.addEventListener('touchmove', (e) => {
+    if (!rubbing) return;
+    e.preventDefault();
+    const t = e.touches[0];
+    rubCardAt(t.clientX, t.clientY);
+  }, { passive: false });
+  mh.addEventListener('touchend', clearPeek);
+  mh.addEventListener('touchcancel', clearPeek);
+  mh.addEventListener('mousedown', (e) => {
+    const card = e.target.closest ? e.target.closest('.rub-card') : null;
+    if (!card) return;
+    rubbing = true; mh.classList.add('rubbing'); rubCardEl = card; setPeek(card, e.clientX);
+  });
+  mh.addEventListener('mousemove', (e) => { if (rubbing) rubCardAt(e.clientX, e.clientY); });
+  window.addEventListener('mouseup', () => { if (rubbing) clearPeek(); });
+})();
 
 // ---------- render ----------
 function cardHtml(c, small) {
@@ -313,15 +463,30 @@ function render() {
   if (!state) return;
   const me = state.players.find((p) => p.id === session.playerId);
   const dealer = state.players.find((p) => p.id === state.dealerId);
-  // sounds on transitions
+  const prevPhase = lastPhase;
+  const isFirstRender = firstRender;
+  // sounds + deal/flip transition detection
   if (state.phase !== lastPhase) {
     if (state.phase === 'reveal') sfx.deal();
     if (state.phase === 'settle' || state.phase === 'finished') {
       const r = state.settlement?.results?.find((x) => x.playerId === session.playerId);
       if (r) (r.delta > 0 ? sfx.win : r.delta < 0 ? sfx.lose : null)?.();
     }
+    // Deal flight: ONLY on a fresh betting -> reveal transition, once per round.
+    // First render (page load / reload mid-phase) never replays it.
+    if (!isFirstRender && prevPhase === 'betting' && state.phase === 'reveal') {
+      const dealKey = `${state.roomId}|${state.round}`;
+      if (lastDealKey !== dealKey) { lastDealKey = dealKey; dealPending = true; }
+    }
+    if (state.phase === 'reveal') lastDealKey = lastDealKey || `${state.roomId}|${state.round}`;
     lastPhase = state.phase;
   }
+  // My flip: false -> revealed in this render (not on first load, where it is already revealed).
+  const meForFlip = state.players.find((p) => p.id === session.playerId);
+  if (!isFirstRender && prevMeRevealed === false && meForFlip && meForFlip.revealed) {
+    animateMyFlip = true; animateMyFlipKey = `${state.roomId}|${state.round}`;
+  }
+  if (meForFlip) prevMeRevealed = !!meForFlip.revealed;
   $('infoBar').innerHTML =
     `房间 <b>${state.roomId}</b> · 第 ${Math.max(state.round, 1)}/${state.totalRounds} 局 · 底分 <b>${state.basePoints}</b> · 上限 <b>${state.betCap}</b> · 在线 ${state.onlineCount}/${state.players.length}` +
     (dealer ? ` · 庄家 <b>${dealer.nickname}</b>（连庄 ${state.dealerStreak} 局）` : '');
@@ -334,13 +499,22 @@ function render() {
     div.className = 'seat' + (p.id === session.playerId ? ' me' : '') + (p.online ? '' : ' offline');
     div.style.left = pos.left; div.style.top = pos.top; div.style.transform = 'translate(-50%,0)';
     const lastChat = [...state.chat].reverse().find((c) => c.playerId === p.id && Date.now() - c.ts < 8000);
-    div.innerHTML = `${lastChat ? `<div class="bubble">${lastChat.emote || ''}${lastChat.text || ''}</div>` : ''}
-      <div class="avatar">${p.nickname.slice(0, 1)}${p.isDealer ? '<span class="dealer-badge">庄</span>' : ''}</div>
+    const isSettlePhase = state.phase === 'settle' || state.phase === 'finished';
+    const justEnteredSettle = isSettlePhase && prevPhase !== state.phase;
+    const newlyRevealed = !isFirstRender && p.revealed && !prevRevealedMap[p.id];
+    const revealAnim = (newlyRevealed || justEnteredSettle) ? ' reveal-pop' : '';
+    const miniHand = (p.id !== session.playerId && p.hand && p.hand.every((c) => c) && (p.revealed || isSettlePhase))
+      ? `<div class="seat-hand${revealAnim}">${p.hand.map((c) => SUIT_SYM[c.suit] + ({ 1: 'A', 11: 'J', 12: 'Q', 13: 'K' }[c.rank] || c.rank)).join(' ')}</div>` : '';
+    div.innerHTML = `${lastChat ? `<div class="bubble" style="border-left:4px solid ${p.color || '#ffd54f'}">${p.avatar || ''} ${lastChat.emote || ''}${lastChat.text || ''}</div>` : ''}
+      <div class="avatar" style="background:${p.color || '#fff'}"><span class="ava">${p.avatar || p.nickname.slice(0, 1)}</span>${p.isDealer ? '<span class="dealer-badge">庄</span>' : ''}</div>
+      <div class="seatno">${seatName(p.seat)}</div>
       <div class="name">${p.nickname}${p.isHost ? ' 👑' : ''}</div>
       <div class="chips">🪙 ${p.chips}</div>
       ${p.hand && p.hand[0] && state.phase !== 'lobby' ? `<div class="minicards">${p.hand.some((c) => c === null) ? '🂠🂠🂠🂠🂠' : ''}</div>` : ''}
-      ${p.eval && (p.revealed || state.phase === 'settle' || state.phase === 'finished') ? `<span class="bulltag">${p.eval.name}</span>` : ''}`;
+      ${miniHand}
+      ${p.eval && (p.revealed || isSettlePhase) ? `<span class="bulltag${revealAnim}">${p.eval.name}</span>` : ''}`;
     felt.appendChild(div);
+    prevRevealedMap[p.id] = !!p.revealed;
   });
   // center
   const phaseNames = { lobby: '等待开始', grab: '抢庄中', ready: '准备中', betting: '下注中', reveal: '亮牌中', settle: '结算', finished: '本局结束' };
@@ -372,11 +546,20 @@ function render() {
   // my hand
   const mh = $('myHand');
   if (me && me.hand && state.phase !== 'lobby') {
-    const known = me.hand.every((c) => c);
-    mh.innerHTML = `<div class="label">我的手牌 ${me.eval ? `<span class="bull-badge">${me.eval.name}</span>` : ''}</div>
-      <div class="cards">${me.hand.map((c) => cardHtml(c)).join('')}</div>
+    // Face-down in reveal until I reveal: the bull badge stays hidden too —
+    // I discover my bull by rubbing, not for free. Face-up once revealed / settled.
+    const faceDown = state.phase === 'reveal' && !me.revealed;
+    const showBull = !!me.eval && !faceDown;
+    const doFlip = animateMyFlip && animateMyFlipKey === `${state.roomId}|${state.round}`;
+    mh.innerHTML = `<div class="label">我的手牌 · ${seatName(me.seat)} ${me.avatar || ''} <span style="color:${me.color || '#ffd54f'}">●</span> ${showBull ? `<span class="bull-badge${doFlip ? ' flip-in' : ''}">${me.eval.name}</span>` : ''}</div>
+      <div class="cards">${me.hand.map((c, idx) => myCardHtml(c, idx, faceDown, doFlip ? 90 + idx * 100 : (faceDown ? null : null))).join('')}</div>
       ${me.id !== state.dealerId && state.phase !== 'lobby' ? `<div style="font-size:13px;margin-top:6px;">本局下注：<b style="color:#ffd54f">${me.bet || 0}</b></div>` : ''}`;
+    if (doFlip) animateMyFlip = false;
+    if (faceDown) mh.insertAdjacentHTML('beforeend', `<div style="font-size:12px;color:#ffe082;margin-top:6px;">👆 在牌上左右搓一搓，偷看你的牌</div>`);
   } else mh.innerHTML = '';
+  // Deal flight runs after the hands are in the DOM, so targets can be measured.
+  if (dealPending) { dealPending = false; playDealAnimation(); }
+  if (isFirstRender) firstRender = false;
   // phase controls
   const pc = $('phaseControls');
   pc.innerHTML = '';
