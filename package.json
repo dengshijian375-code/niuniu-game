@@ -1,0 +1,1 @@
+{"description":"Multiplayer Niuniu card game (virtual chips only)","engines":{"node":">=18"},"main":"server.js","name":"niuniu-public","scripts":{"start":"node server.js","test":"node test.js"},"version":"1.0.0"}
