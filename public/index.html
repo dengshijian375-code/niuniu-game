@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>牛牛 · 斗牛牌桌</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #0b3d1e; color: #fff; min-height: 100vh; }
+button { font-family: inherit; cursor: pointer; border: none; border-radius: 10px; padding: 10px 14px; font-size: 15px; }
+input, select { font-family: inherit; font-size: 16px; padding: 10px; border-radius: 10px; border: 1px solid #ccc; width: 100%; }
+.hidden { display: none !important; }
+.topbar { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; background: rgba(0,0,0,.25); }
+.topbar h1 { font-size: 20px; }
+.iconbtn { background: rgba(255,255,255,.15); color: #fff; padding: 6px 10px; font-size: 14px; }
+.container { max-width: 560px; margin: 0 auto; padding: 16px; }
+.card-panel { background: #fff; color: #222; border-radius: 16px; padding: 20px; box-shadow: 0 8px 24px rgba(0,0,0,.3); }
+.tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+.tabs button { flex: 1; background: #e8e8e8; color: #333; }
+.tabs button.active { background: #1a7a3c; color: #fff; }
+.field { margin-bottom: 12px; }
+.field label { display: block; font-size: 13px; color: #555; margin-bottom: 4px; }
+.row { display: flex; gap: 8px; }
+.row > * { flex: 1; }
+.primary { background: #1a7a3c; color: #fff; width: 100%; padding: 13px; font-size: 17px; font-weight: bold; }
+.banner { background: #fff8e1; color: #7a5c00; border: 1px solid #ffe082; border-radius: 10px; padding: 10px 12px; margin-bottom: 14px; font-size: 14px; }
+.hint { font-size: 12px; color: #888; margin-top: 8px; line-height: 1.5; }
+.error { color: #c62828; font-size: 13px; min-height: 18px; margin-top: 6px; }
+/* table */
+.table-wrap { position: relative; max-width: 560px; margin: 0 auto; padding: 8px 8px 16px; }
+.info-bar { background: rgba(0,0,0,.35); border-radius: 12px; padding: 8px 12px; font-size: 13px; line-height: 1.7; margin-bottom: 10px; }
+.info-bar b { color: #ffd54f; }
+.felt { position: relative; background: radial-gradient(ellipse at center, #2e9e52 0%, #1e7a3c 60%, #145c2b 100%); border: 8px solid #5d3a1a; border-radius: 50% / 42%; min-height: 430px; padding: 20px 10px; box-shadow: inset 0 0 60px rgba(0,0,0,.35); }
+.seat { position: absolute; width: 84px; text-align: center; }
+.seat .avatar { width: 52px; height: 52px; margin: 0 auto; border-radius: 50%; background: #fff; color: #1a7a3c; display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: bold; border: 3px solid #ffd54f; position: relative; }
+.seat.me .avatar { border-color: #fff; box-shadow: 0 0 0 3px #ffd54f; }
+.seat.offline .avatar { opacity: .45; }
+.seat .name { font-size: 12px; margin-top: 3px; text-shadow: 0 1px 2px rgba(0,0,0,.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.seat .chips { font-size: 11px; color: #ffd54f; text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+.dealer-badge { position: absolute; top: -8px; right: 2px; background: gold; color: #7a5c00; font-size: 12px; font-weight: bold; border-radius: 50%; width: 22px; height: 22px; line-height: 22px; box-shadow: 0 2px 4px rgba(0,0,0,.4); }
+.bubble { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); background: #fff; color: #222; font-size: 12px; padding: 4px 8px; border-radius: 12px; white-space: nowrap; margin-bottom: 4px; box-shadow: 0 2px 6px rgba(0,0,0,.3); z-index: 5; }
+.seat .minicards { font-size: 11px; margin-top: 2px; }
+.seat .bulltag { display: inline-block; background: #ff5722; color: #fff; font-size: 11px; padding: 1px 6px; border-radius: 8px; margin-top: 2px; }
+.center-area { position: absolute; left: 50%; top: 46%; transform: translate(-50%,-50%); text-align: center; width: 76%; }
+.phase-label { font-size: 18px; font-weight: bold; text-shadow: 0 2px 4px rgba(0,0,0,.5); }
+.countdown { font-size: 34px; font-weight: bold; color: #ffd54f; text-shadow: 0 2px 6px rgba(0,0,0,.5); }
+.phase-sub { font-size: 13px; opacity: .9; margin-top: 4px; }
+.my-hand { margin-top: 12px; text-align: center; }
+.my-hand .label { font-size: 13px; margin-bottom: 6px; }
+.cards { display: flex; justify-content: center; gap: 6px; }
+.pcard { width: 52px; height: 74px; background: #fff; color: #222; border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-weight: bold; box-shadow: 0 3px 8px rgba(0,0,0,.4); font-size: 18px; position: relative; }
+.pcard.red { color: #d32f2f; }
+.pcard.back { background: linear-gradient(135deg, #b71c1c, #7f0000); color: #fff; font-size: 22px; }
+.pcard .suit { font-size: 20px; }
+.pcard.small { width: 34px; height: 48px; font-size: 13px; }
+.pcard.small .suit { font-size: 14px; }
+.bull-badge { display: inline-block; background: #ff5722; color: #fff; font-weight: bold; padding: 4px 14px; border-radius: 16px; margin-top: 8px; font-size: 16px; }
+.controls { margin-top: 14px; display: flex; flex-direction: column; gap: 10px; }
+.bet-row { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.bet-row button { background: #ffd54f; color: #5d3a00; font-weight: bold; padding: 9px 12px; }
+.bet-row button.sel { background: #ff8f00; color: #fff; }
+.bet-row button.mult { background: rgba(255,255,255,.2); color: #fff; }
+.custom-bet { display: flex; gap: 6px; }
+.custom-bet input { flex: 1; }
+.action-btn { background: #ffd54f; color: #5d3a00; font-weight: bold; font-size: 17px; padding: 13px; }
+.action-btn.green { background: #2e9e52; color: #fff; }
+.action-btn:disabled { opacity: .5; }
+.chat-bar { display: flex; gap: 6px; margin-top: 12px; flex-wrap: wrap; }
+.chat-bar button { background: rgba(255,255,255,.15); color: #fff; font-size: 13px; padding: 7px 9px; }
+.modal { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 16px; }
+.modal .box { background: #fff; color: #222; border-radius: 16px; padding: 20px; max-width: 480px; width: 100%; max-height: 85vh; overflow-y: auto; }
+.modal h2 { margin-bottom: 12px; font-size: 18px; }
+.settle-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #eee; font-size: 14px; }
+.settle-row .win { color: #2e7d32; font-weight: bold; }
+.settle-row .lose { color: #c62828; font-weight: bold; }
+.rules-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.rules-table td, .rules-table th { border-bottom: 1px solid #eee; padding: 6px 4px; text-align: left; }
+#qrbox { text-align: center; margin: 12px 0; min-height: 180px; display: flex; align-items: center; justify-content: center; }
+#qrbox img, #qrbox canvas, #qrbox table { margin: 0 auto; }
+.linkbox { background: #f5f5f5; border-radius: 8px; padding: 10px; word-break: break-all; font-size: 13px; margin: 8px 0; }
+.disc-banner { background: #c62828; color: #fff; text-align: center; padding: 8px; font-size: 14px; position: sticky; top: 0; z-index: 40; }
+.waiting { text-align: center; color: #ffe082; font-size: 14px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<div id="disc" class="disc-banner hidden">连接断开，正在重连…</div>
+
+<!-- LOBBY -->
+<div id="lobby" class="container">
+  <div class="topbar" style="border-radius:12px;margin-bottom:12px;"><h1>🐂 牛牛 · 斗牛</h1><span style="font-size:12px;opacity:.8">虚拟筹码 · 仅供娱乐</span></div>
+  <div id="inviteBanner" class="banner hidden"></div>
+  <div id="choiceBox" class="card-panel hidden" style="margin-bottom:12px;">
+    <h3 style="margin-bottom:8px;">你已经在另一个牌桌上</h3>
+    <p style="font-size:14px;color:#555;margin-bottom:12px;" id="choiceText"></p>
+    <div class="row"><button class="primary" id="btnJoinNew">加入新房间</button><button class="primary" style="background:#666" id="btnBackOld">回到原来的牌桌</button></div>
+  </div>
+  <div class="card-panel">
+    <div class="tabs">
+      <button id="tabCreate" class="active">创建房间</button>
+      <button id="tabJoin">加入房间</button>
+    </div>
+    <div id="paneCreate">
+      <div class="field"><label>你的昵称</label><input id="cNick" maxlength="12" placeholder="例如：阿强"></div>
+      <div class="field"><label>房主管理密码（仅房主知道，用于后台管理）</label><input id="cPass" type="password" maxlength="20" placeholder="至少4位"></div>
+      <div class="row">
+        <div class="field"><label>底分</label><select id="cBase"><option value="1">1</option><option value="2">2</option><option value="5" selected>5</option><option value="10">10</option></select></div>
+        <div class="field"><label>初始筹码</label><input id="cChips" type="number" value="1000" min="100"></div>
+      </div>
+      <div class="row">
+        <div class="field"><label>每局下注上限</label><input id="cCap" type="number" value="500" min="10"></div>
+        <div class="field"><label>局数</label><input id="cRounds" type="number" value="10" min="1" max="50"></div>
+      </div>
+      <button class="primary" id="btnCreate">创建房间并入座</button>
+    </div>
+    <div id="paneJoin" class="hidden">
+      <div class="field"><label>房间号（6位）</label><input id="jRoom" maxlength="6" placeholder="例如：AB12CD" style="text-transform:uppercase"></div>
+      <div class="field"><label>你的昵称</label><input id="jNick" maxlength="12" placeholder="例如：阿强"></div>
+      <button class="primary" id="btnJoin">加入牌桌</button>
+      <div class="hint">回到房间：输入房间号 + 之前用的昵称，即可恢复座位、手牌和当前阶段。</div>
+    </div>
+    <div class="error" id="lobbyErr"></div>
+  </div>
+  <p class="hint" style="color:#cfe8d4">玩法：五张牌，三张凑10的倍数，剩下两张定牛。抢庄、押注、比牛，庄家通吃通赔。详细规则见牌桌右上角“规则”。</p>
+</div>
+
+<!-- TABLE -->
+<div id="table" class="hidden">
+  <div class="topbar">
+    <button class="iconbtn" id="btnLeave">← 离开</button>
+    <span style="font-weight:bold">🐂 牛牛牌桌</span>
+    <span>
+      <button class="iconbtn" id="btnInvite">邀请</button>
+      <button class="iconbtn" id="btnRules">规则</button>
+      <button class="iconbtn" id="btnMute">🔊</button>
+    </span>
+  </div>
+  <div class="table-wrap">
+    <div class="info-bar" id="infoBar"></div>
+    <div class="felt" id="felt">
+      <div class="center-area" id="centerArea"></div>
+    </div>
+    <div id="hostArea" class="controls"></div>
+    <div class="my-hand" id="myHand"></div>
+    <div class="controls" id="phaseControls"></div>
+    <div class="chat-bar" id="chatBar"></div>
+  </div>
+</div>
+
+<!-- RULES -->
+<div id="rulesModal" class="modal hidden"><div class="box">
+  <h2>📖 牛牛规则</h2>
+  <table class="rules-table">
+    <tr><th>牌型</th><th>说明</th><th>倍数</th></tr>
+    <tr><td>五小牛</td><td>五张牌都≤5点且点数和≤10</td><td>6倍</td></tr>
+    <tr><td>五花牛</td><td>五张全是 J / Q / K</td><td>5倍</td></tr>
+    <tr><td>炸弹牛</td><td>四张同点</td><td>5倍</td></tr>
+    <tr><td>牛牛</td><td>三张凑10倍数，另两张和为10的倍数</td><td>3倍</td></tr>
+    <tr><td>牛九</td><td>另两张和除以10余9</td><td>3倍</td></tr>
+    <tr><td>牛八 / 牛七</td><td>余8 / 余7</td><td>2倍</td></tr>
+    <tr><td>牛六～牛一</td><td>余6～余1</td><td>1倍</td></tr>
+    <tr><td>无牛</td><td>凑不出三张10的倍数</td><td>输</td></tr>
+  </table>
+  <p style="font-size:14px;line-height:1.7;margin-top:12px;">比牌：每位闲家只和庄家比。先比牌型大小，再比最大单张（K&gt;Q&gt;J&gt;10&gt;…&gt;A），再比花色（黑桃&gt;红桃&gt;梅花&gt;方块）。平局庄家赢。<br>赔付：赢家按自己牌型的倍数收钱——闲家赢，庄家按闲家牌型倍数赔；庄家赢，按庄家牌型倍数收。<br>抢庄：每局开始前抢庄，多人抢则随机选一人，无人抢则随机指定庄家；连任庄家累计连庄局数。</p>
+  <button class="primary" id="btnCloseRules" style="margin-top:12px;">知道了</button>
+</div></div>
+
+<!-- INVITE -->
+<div id="inviteModal" class="modal hidden"><div class="box">
+  <h2>邀请好友入桌</h2>
+  <div id="qrbox">正在生成二维码…</div>
+  <div class="linkbox" id="inviteLink"></div>
+  <div class="row">
+    <button class="primary" id="btnCopyRoom">复制房间号</button>
+    <button class="primary" style="background:#666" id="btnCopyLink">复制链接</button>
+  </div>
+  <p class="hint">💡 微信里打不开时，点右上角「···」选择「用浏览器打开」。房间号：<b id="inviteRoomNo"></b></p>
+  <button class="primary" style="background:#999;margin-top:10px;" id="btnCloseInvite">关闭</button>
+</div></div>
+
+<!-- SETTLEMENT -->
+<div id="settleModal" class="modal hidden"><div class="box">
+  <h2 id="settleTitle">本局结算</h2>
+  <div id="settleBody"></div>
+  <button class="primary" id="btnContinue" style="margin-top:14px;">继续</button>
+</div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const SUIT_SYM = { S: '♠', H: '♥', C: '♣', D: '♦' };
+const PHRASES = ['快点啊，等到花儿都谢了', '我这把稳了', '这牌也太烂了', '庄家手下留情', '跟你拼了！', '哈哈，牛牛！', '再来一把', '运气也是实力'];
+const EMOTES = ['😂', '😭', '😎', '🔥', '👍', '😡', '🎉', '🤔'];
+let session = JSON.parse(localStorage.getItem('niuniu_session') || 'null');
+let state = null, es = null, esOk = false, pollTimer = null, cdTimer = null;
+let muted = localStorage.getItem('niuniu_muted') === '1';
+let lastPhase = '', lastChatId = '', shownSettleRound = 0;
+
+// ---------- sound ----------
+let actx = null;
+function beep(freq, dur, delay = 0, type = 'sine') {
+  if (muted) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.15, actx.currentTime + delay);
+    g.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + delay + dur);
+    o.connect(g); g.connect(actx.destination);
+    o.start(actx.currentTime + delay); o.stop(actx.currentTime + delay + dur);
+  } catch (e) {}
+}
+const sfx = {
+  deal: () => { beep(600, .08); beep(700, .08, .09); beep(800, .08, .18); },
+  reveal: () => { beep(880, .12); beep(1174, .15, .1); },
+  win: () => { beep(523, .12); beep(659, .12, .12); beep(784, .2, .24); },
+  lose: () => { beep(300, .2, 0, 'triangle'); },
+};
+function updateMuteBtn() { $('btnMute').textContent = muted ? '🔇' : '🔊'; }
+$('btnMute').onclick = () => { muted = !muted; localStorage.setItem('niuniu_muted', muted ? '1' : '0'); updateMuteBtn(); };
+updateMuteBtn();
+
+// ---------- api ----------
+async function api(path, method = 'GET', body = null) {
+  const r = await fetch(path, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : null });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || ('请求失败 ' + r.status));
+  return j;
+}
+async function fetchState() {
+  if (!session) return;
+  try {
+    const s = await api(`/api/rooms/${session.roomId}/state?playerId=${session.playerId}`);
+    state = s; render();
+    $('disc').classList.add('hidden');
+  } catch (e) { $('disc').classList.remove('hidden'); }
+}
+function connectSSE() {
+  if (es) es.close();
+  es = new EventSource(`/api/rooms/${session.roomId}/events?playerId=${session.playerId}`);
+  es.onmessage = fetchState;
+  es.addEventListener('update', fetchState);
+  es.onerror = () => { esOk = false; $('disc').classList.remove('hidden'); };
+  es.onopen = () => { esOk = true; $('disc').classList.add('hidden'); fetchState(); };
+}
+function startPolling() { stopPolling(); pollTimer = setInterval(fetchState, 3000); }
+function stopPolling() { if (pollTimer) clearInterval(pollTimer); pollTimer = null; }
+
+// ---------- lobby ----------
+const params = new URLSearchParams(location.search);
+const inviteRoom = (params.get('room') || '').toUpperCase();
+$('tabCreate').onclick = () => { $('tabCreate').classList.add('active'); $('tabJoin').classList.remove('active'); $('paneCreate').classList.remove('hidden'); $('paneJoin').classList.add('hidden'); };
+$('tabJoin').onclick = () => { $('tabJoin').classList.add('active'); $('tabCreate').classList.remove('active'); $('paneJoin').classList.remove('hidden'); $('paneCreate').classList.add('hidden'); };
+if (inviteRoom) {
+  $('tabJoin').click();
+  $('jRoom').value = inviteRoom;
+  $('inviteBanner').classList.remove('hidden');
+  $('inviteBanner').textContent = `你被邀请加入房间 ${inviteRoom}，输昵称即可入座`;
+}
+if (session && inviteRoom && inviteRoom !== session.roomId) {
+  $('choiceBox').classList.remove('hidden');
+  $('choiceText').textContent = `你当前在房间 ${session.roomId} 的牌桌上。邀请链接指向房间 ${inviteRoom}。`;
+  $('btnJoinNew').onclick = () => { session = null; localStorage.removeItem('niuniu_session'); $('choiceBox').classList.add('hidden'); };
+  $('btnBackOld').onclick = () => { enterTable(); };
+} else if (session && !inviteRoom) {
+  enterTable();
+}
+$('btnCreate').onclick = async () => {
+  const nick = $('cNick').value.trim();
+  try {
+    const j = await api('/api/rooms', 'POST', { nickname: nick, adminPassword: $('cPass').value, basePoints: +$('cBase').value, initialChips: +$('cChips').value, betCap: +$('cCap').value, totalRounds: +$('cRounds').value });
+    session = { roomId: j.roomId, playerId: j.playerId, nickname: nick };
+    localStorage.setItem('niuniu_session', JSON.stringify(session));
+    enterTable();
+  } catch (e) { $('lobbyErr').textContent = e.message; }
+};
+$('btnJoin').onclick = async () => {
+  const roomId = $('jRoom').value.trim().toUpperCase();
+  const nick = $('jNick').value.trim();
+  try {
+    const j = await api(`/api/rooms/${roomId}/rejoin`, 'POST', { nickname: nick });
+    session = { roomId: j.roomId, playerId: j.playerId, nickname: nick };
+    localStorage.setItem('niuniu_session', JSON.stringify(session));
+    enterTable();
+  } catch (e) { $('lobbyErr').textContent = e.message; }
+};
+function enterTable() {
+  $('lobby').classList.add('hidden');
+  $('table').classList.remove('hidden');
+  connectSSE(); startPolling(); fetchState();
+}
+$('btnLeave').onclick = () => {
+  if (es) es.close(); stopPolling();
+  session = null; localStorage.removeItem('niuniu_session');
+  $('table').classList.add('hidden'); $('lobby').classList.remove('hidden');
+};
+
+// ---------- render ----------
+function cardHtml(c, small) {
+  if (!c) return `<div class="pcard back ${small ? 'small' : ''}">?</div>`;
+  const red = c.suit === 'H' || c.suit === 'D';
+  const label = { 1: 'A', 11: 'J', 12: 'Q', 13: 'K' }[c.rank] || c.rank;
+  return `<div class="pcard ${red ? 'red' : ''} ${small ? 'small' : ''}"><div>${label}</div><div class="suit">${SUIT_SYM[c.suit]}</div></div>`;
+}
+function seatPos(i, n) {
+  // positions around the oval (percent of felt)
+  const spots = [
+    { left: '42%', top: '78%' }, { left: '8%', top: '58%' }, { left: '8%', top: '14%' },
+    { left: '42%', top: '0%' }, { left: '76%', top: '14%' }, { left: '76%', top: '58%' },
+  ];
+  return spots[i % 6];
+}
+function render() {
+  if (!state) return;
+  const me = state.players.find((p) => p.id === session.playerId);
+  const dealer = state.players.find((p) => p.id === state.dealerId);
+  // sounds on transitions
+  if (state.phase !== lastPhase) {
+    if (state.phase === 'reveal') sfx.deal();
+    if (state.phase === 'settle' || state.phase === 'finished') {
+      const r = state.settlement?.results?.find((x) => x.playerId === session.playerId);
+      if (r) (r.delta > 0 ? sfx.win : r.delta < 0 ? sfx.lose : null)?.();
+    }
+    lastPhase = state.phase;
+  }
+  $('infoBar').innerHTML =
+    `房间 <b>${state.roomId}</b> · 第 ${Math.max(state.round, 1)}/${state.totalRounds} 局 · 底分 <b>${state.basePoints}</b> · 上限 <b>${state.betCap}</b> · 在线 ${state.onlineCount}/${state.players.length}` +
+    (dealer ? ` · 庄家 <b>${dealer.nickname}</b>（连庄 ${state.dealerStreak} 局）` : '');
+  // seats
+  const felt = $('felt');
+  felt.querySelectorAll('.seat').forEach((e) => e.remove());
+  state.players.forEach((p, i) => {
+    const pos = seatPos(i, state.players.length);
+    const div = document.createElement('div');
+    div.className = 'seat' + (p.id === session.playerId ? ' me' : '') + (p.online ? '' : ' offline');
+    div.style.left = pos.left; div.style.top = pos.top; div.style.transform = 'translate(-50%,0)';
+    const lastChat = [...state.chat].reverse().find((c) => c.playerId === p.id && Date.now() - c.ts < 8000);
+    div.innerHTML = `${lastChat ? `<div class="bubble">${lastChat.emote || ''}${lastChat.text || ''}</div>` : ''}
+      <div class="avatar">${p.nickname.slice(0, 1)}${p.isDealer ? '<span class="dealer-badge">庄</span>' : ''}</div>
+      <div class="name">${p.nickname}${p.isHost ? ' 👑' : ''}</div>
+      <div class="chips">🪙 ${p.chips}</div>
+      ${p.hand && p.hand[0] && state.phase !== 'lobby' ? `<div class="minicards">${p.hand.some((c) => c === null) ? '🂠🂠🂠🂠🂠' : ''}</div>` : ''}
+      ${p.eval && (p.revealed || state.phase === 'settle' || state.phase === 'finished') ? `<span class="bulltag">${p.eval.name}</span>` : ''}`;
+    felt.appendChild(div);
+  });
+  // center
+  const phaseNames = { lobby: '等待开始', grab: '抢庄中', ready: '准备中', betting: '下注中', reveal: '亮牌中', settle: '结算', finished: '本局结束' };
+  let center = `<div class="phase-label">${phaseNames[state.phase] || state.phase}</div>`;
+  if (state.phaseEndsAt) center += `<div class="countdown" id="cd"></div>`;
+  if (state.phase === 'lobby') center += `<div class="phase-sub">共 ${state.players.length}/6 人，房主开始后开局</div>`;
+  if (state.phase === 'grab') center += `<div class="phase-sub">抢庄可当庄家通吃通赔</div>`;
+  if (state.phase === 'betting' && me && me.id === state.dealerId) center += `<div class="phase-sub">你是庄家，等闲家下注</div>`;
+  $('centerArea').innerHTML = center;
+  // countdown ticker
+  if (cdTimer) clearInterval(cdTimer);
+  if (state.phaseEndsAt) {
+    const tick = () => {
+      const el = $('cd'); if (!el) return clearInterval(cdTimer);
+      const s = Math.max(0, Math.ceil((state.phaseEndsAt - Date.now()) / 1000));
+      el.textContent = s + 's';
+    };
+    tick(); cdTimer = setInterval(tick, 500);
+  }
+  // host area
+  const host = $('hostArea');
+  const isHost = me && me.id === state.hostId;
+  if (isHost && ['lobby', 'settle', 'finished'].includes(state.phase)) {
+    host.innerHTML = `<button class="action-btn" id="btnStart">${state.phase === 'lobby' ? '开始游戏' : state.phase === 'finished' ? '再开一局' : '开始下一局'}</button>`;
+    $('btnStart').onclick = () => doAction('start');
+  } else if (!isHost && ['lobby', 'settle', 'finished'].includes(state.phase)) {
+    host.innerHTML = `<div class="waiting">等待房主开始…</div>`;
+  } else host.innerHTML = '';
+  // my hand
+  const mh = $('myHand');
+  if (me && me.hand && state.phase !== 'lobby') {
+    const known = me.hand.every((c) => c);
+    mh.innerHTML = `<div class="label">我的手牌 ${me.eval ? `<span class="bull-badge">${me.eval.name}</span>` : ''}</div>
+      <div class="cards">${me.hand.map((c) => cardHtml(c)).join('')}</div>
+      ${me.id !== state.dealerId && state.phase !== 'lobby' ? `<div style="font-size:13px;margin-top:6px;">本局下注：<b style="color:#ffd54f">${me.bet || 0}</b></div>` : ''}`;
+  } else mh.innerHTML = '';
+  // phase controls
+  const pc = $('phaseControls');
+  pc.innerHTML = '';
+  if (!me) return;
+  if (state.phase === 'grab') {
+    pc.innerHTML = `<div class="row"><button class="action-btn green" id="btnGrab">🙋 抢庄</button><button class="action-btn" id="btnNoGrab">不抢</button></div>`;
+    $('btnGrab').onclick = () => doAction('grab', { grab: true });
+    $('btnNoGrab').onclick = () => doAction('grab', { grab: false });
+  } else if (state.phase === 'ready') {
+    pc.innerHTML = me.ready ? `<div class="waiting">已准备，等待其他玩家…</div>` : `<button class="action-btn green" id="btnReady">✅ 我准备好了</button>`;
+    const b = $('btnReady'); if (b) b.onclick = () => doAction('ready');
+  } else if (state.phase === 'betting' && me.id !== state.dealerId) {
+    const base = state.basePoints;
+    const denoms = [1, 5, 10, 50].map((m) => base * m).filter((v, i, a) => a.indexOf(v) === v && v <= state.betCap);
+    pc.innerHTML = `
+      <div class="bet-row">${denoms.map((v) => `<button data-bet="${v}" class="${me.bet === v ? 'sel' : ''}">${v}</button>`).join('')}
+      ${[1, 2, 3, 5].map((m) => `<button class="mult" data-mult="${m}">${m}倍</button>`).join('')}</div>
+      <div class="custom-bet"><input id="customBet" type="number" placeholder="自定义金额（${base}～${state.betCap}）" min="${base}" max="${state.betCap}"><button class="action-btn" style="padding:10px 16px" id="btnBetGo">下注</button></div>
+      <div style="text-align:center;font-size:13px;">当前下注：<b style="color:#ffd54f">${me.bet || 0}</b>（发牌前可改）</div>`;
+    pc.querySelectorAll('[data-bet]').forEach((b) => b.onclick = () => doAction('bet', { amount: +b.dataset.bet }));
+    pc.querySelectorAll('[data-mult]').forEach((b) => b.onclick = () => doAction('bet', { amount: Math.min(state.betCap, base * +b.dataset.mult) }));
+    $('btnBetGo').onclick = () => doAction('bet', { amount: +$('customBet').value });
+  } else if (state.phase === 'reveal') {
+    pc.innerHTML = me.revealed ? `<div class="waiting">已亮牌，等待其他玩家…</div>` : `<button class="action-btn" id="btnReveal">🃏 亮牌</button>`;
+    const b = $('btnReveal'); if (b) { b.onclick = () => { sfx.reveal(); doAction('reveal'); }; }
+  }
+  // chat bar
+  const cb = $('chatBar');
+  if (!cb.dataset.built) {
+    cb.dataset.built = '1';
+    cb.innerHTML = PHRASES.map((t) => `<button data-chat="${t}">${t}</button>`).join('') + EMOTES.map((e) => `<button data-emote="${e}">${e}</button>`).join('');
+    cb.querySelectorAll('[data-chat]').forEach((b) => b.onclick = () => doAction('chat', { text: b.dataset.chat }));
+    cb.querySelectorAll('[data-emote]').forEach((b) => b.onclick = () => doAction('chat', { emote: b.dataset.emote }));
+  }
+  // settlement modal
+  if ((state.phase === 'settle' || state.phase === 'finished') && state.settlement && shownSettleRound !== state.settlement.round) {
+    shownSettleRound = state.settlement.round;
+    $('settleTitle').textContent = state.phase === 'finished' ? `第 ${state.settlement.round} 局结算（本桌结束）` : `第 ${state.settlement.round} 局结算`;
+    $('settleBody').innerHTML = state.settlement.results.map((r) => `
+      <div class="settle-row"><span>${r.isDealer ? '👑 ' : ''}${r.nickname} <b>${r.eval?.name || ''}</b><br><span style="font-size:12px;color:#888">${(r.hand || []).map((c) => c ? ({ S: '♠', H: '♥', C: '♣', D: '♦' }[c.suit] + ({ 1: 'A', 11: 'J', 12: 'Q', 13: 'K' }[c.rank] || c.rank)) : '?').join(' ')}</span></span>
+      <span class="${r.delta >= 0 ? 'win' : 'lose'}">${r.delta >= 0 ? '+' : ''}${r.delta}</span></div>`).join('') +
+      `<div class="settle-row"><b>我的筹码</b><b>${me ? me.chips : ''}</b></div>`;
+    $('settleModal').classList.remove('hidden');
+  }
+  if (state.phase !== 'settle' && state.phase !== 'finished') { $('settleModal').classList.add('hidden'); shownSettleRound = 0; }
+}
+async function doAction(type, extra = {}) {
+  try {
+    const j = await api(`/api/rooms/${session.roomId}/action`, 'POST', { playerId: session.playerId, type, ...extra });
+    state = j.state; render();
+  } catch (e) { alert(e.message); }
+}
+$('btnContinue').onclick = () => $('settleModal').classList.add('hidden');
+$('btnRules').onclick = () => $('rulesModal').classList.remove('hidden');
+$('btnCloseRules').onclick = () => $('rulesModal').classList.add('hidden');
+$('btnCloseInvite').onclick = () => $('inviteModal').classList.add('hidden');
+$('btnInvite').onclick = () => {
+  const link = `${location.origin}${location.pathname}?room=${state.roomId}`;
+  $('inviteLink').textContent = link;
+  $('inviteRoomNo').textContent = state.roomId;
+  $('inviteModal').classList.remove('hidden');
+  const box = $('qrbox');
+  box.innerHTML = '正在生成二维码…';
+  const fail = () => { box.innerHTML = '<span style="color:#c62828">二维码生成失败，请复制链接或房间号直接分享。</span>'; };
+  try {
+    if (typeof QRCode === 'undefined') return fail();
+    box.innerHTML = '';
+    new QRCode(box, { text: link, width: 180, height: 180, correctLevel: QRCode.CorrectLevel.M });
+    setTimeout(() => { if (!box.querySelector('img,canvas,table')) fail(); }, 3000);
+  } catch (e) { fail(); }
+};
+async function copyText(t, okMsg) {
+  try { await navigator.clipboard.writeText(t); alert(okMsg); }
+  catch { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); alert(okMsg); } catch { alert('复制失败，请手动复制：' + t); } ta.remove(); }
+}
+$('btnCopyRoom').onclick = () => copyText(state.roomId, '房间号已复制');
+$('btnCopyLink').onclick = () => copyText(`${location.origin}${location.pathname}?room=${state.roomId}`, '邀请链接已复制');
+</script>
+</body>
+</html>

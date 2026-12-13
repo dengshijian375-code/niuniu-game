@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>牛牛 · 房主后台</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #111; color: #eee; min-height: 100vh; }
+.container { max-width: 640px; margin: 0 auto; padding: 16px; }
+h1 { font-size: 20px; margin-bottom: 4px; }
+.sub { color: #999; font-size: 13px; margin-bottom: 16px; }
+.panel { background: #1e1e1e; border-radius: 12px; padding: 16px; margin-bottom: 12px; }
+input, select { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid #444; background: #2a2a2a; color: #fff; font-size: 15px; margin-bottom: 8px; }
+button { border: none; border-radius: 8px; padding: 10px 14px; font-size: 14px; cursor: pointer; background: #2e9e52; color: #fff; }
+button.danger { background: #c62828; }
+button.grey { background: #555; }
+button.warn { background: #e65100; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; }
+.row button { flex: 1; }
+.player { border: 1px solid #333; border-radius: 10px; padding: 10px; margin-bottom: 10px; }
+.player h3 { font-size: 15px; margin-bottom: 6px; }
+.player h3 .tag { background: gold; color: #000; font-size: 11px; padding: 1px 6px; border-radius: 8px; }
+.cards { display: flex; gap: 5px; flex-wrap: wrap; margin: 6px 0; }
+.card { width: 40px; height: 56px; background: #fff; color: #222; border-radius: 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-weight: bold; cursor: pointer; font-size: 15px; }
+.card.red { color: #d32f2f; }
+.card.sel { outline: 3px solid #ffd54f; }
+.deck { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 6px; }
+.deck .card { width: 32px; height: 44px; font-size: 12px; }
+.err { color: #ff8a80; font-size: 13px; min-height: 18px; }
+.hidden { display: none; }
+label { font-size: 12px; color: #aaa; display: block; margin-bottom: 3px; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>🎛️ 牛牛 · 房主后台</h1>
+  <p class="sub">仅房主可见。请勿将此页面分享给牌桌玩家。</p>
+
+  <div class="panel" id="loginPanel">
+    <label>房间号</label><input id="roomId" maxlength="6" placeholder="6位房间号" style="text-transform:uppercase">
+    <label>管理密码（创建房间时设置的密码）</label><input id="password" type="password" placeholder="管理密码">
+    <button id="btnLogin" style="width:100%">登录后台</button>
+    <div class="err" id="loginErr"></div>
+  </div>
+
+  <div id="adminPanel" class="hidden">
+    <div class="panel">
+      <div id="roomInfo" style="font-size:14px;line-height:1.8;"></div>
+      <div class="row" style="margin-top:10px;">
+        <button id="btnStart">开始 / 下一局</button>
+        <button id="btnAdvance" class="warn">跳过当前阶段</button>
+        <button id="btnSettle" class="warn">立即结算</button>
+      </div>
+    </div>
+    <div class="panel"><h3 style="margin-bottom:8px;">玩家管理</h3><div id="players"></div></div>
+    <div class="panel"><h3 style="margin-bottom:8px;">剩余牌堆（点一张牌，再点玩家手牌可换牌）</h3><div class="deck" id="deck"></div><div style="font-size:12px;color:#999;margin-top:6px;">换牌：先在下方牌堆点一张牌，再点该玩家手里的牌，即完成交换。</div></div>
+  </div>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+let roomId = '', token = '', state = null, selDeckCard = null, selSeat = null;
+const PRESETS = ['fiveSmall', 'fiveFlower', 'bomb', 'niuniu', 'bull9', 'bull8', 'bull7', 'bull6', 'bull5', 'bull4', 'bull3', 'bull2', 'bull1', 'noBull'];
+async function api(path, method, body) {
+  const r = await fetch(path, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : null });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || ('请求失败 ' + r.status));
+  return j;
+}
+$('btnLogin').onclick = async () => {
+  roomId = $('roomId').value.trim().toUpperCase();
+  try {
+    const j = await api('/api/admin/login', 'POST', { roomId, password: $('password').value });
+    token = j.token;
+    $('loginPanel').classList.add('hidden');
+    $('adminPanel').classList.remove('hidden');
+    await refresh();
+    setInterval(refresh, 3000);
+  } catch (e) { $('loginErr').textContent = e.message; }
+};
+async function adminAction(type, extra = {}) {
+  try {
+    const j = await api('/api/admin/action', 'POST', { roomId, token, type, ...extra });
+    state = j.state; render();
+  } catch (e) { alert(e.message); }
+}
+async function refresh() {
+  try { state = await api(`/api/admin/state?roomId=${roomId}&token=${token}`); render(); } catch (e) {}
+}
+function cardHtml(c, cls = '') {
+  const red = c.suit === 'H' || c.suit === 'D';
+  const label = { 1: 'A', 11: 'J', 12: 'Q', 13: 'K' }[c.rank] || c.rank;
+  const sym = { S: '♠', H: '♥', C: '♣', D: '♦' }[c.suit];
+  return `<div class="card ${red ? 'red' : ''} ${cls}" data-card="${c.suit}${c.rank}"><div>${label}</div><div>${sym}</div></div>`;
+}
+function render() {
+  if (!state) return;
+  const dealer = state.players.find((p) => p.id === state.dealerId);
+  $('roomInfo').innerHTML = `房间 <b>${state.roomId}</b> · 第 ${state.round}/${state.totalRounds} 局 · 阶段 <b>${state.phase}</b> · 底分 ${state.basePoints} · 上限 ${state.betCap} · 庄家 ${dealer ? dealer.nickname : '—'}（连庄 ${state.dealerStreak}）`;
+  $('players').innerHTML = '';
+  state.players.forEach((p) => {
+    const div = document.createElement('div');
+    div.className = 'player';
+    div.innerHTML = `<h3>${p.nickname} ${p.isDealer ? '<span class="tag">庄</span>' : ''} ${p.isHost ? '👑' : ''} · 🪙 ${p.chips} · 下注 ${p.bet} ${p.preset ? `· 预设：<b style="color:#ffd54f">${state.presets[p.preset]}</b>` : ''} ${p.eval ? `· ${p.eval.name}` : ''}</h3>
+      <div class="cards">${p.hand ? p.hand.map((c, i) => cardHtml(c, '')).join('') : '<span style="color:#888">未发牌</span>'}</div>
+      <div class="row">
+        <select data-preset="${p.id}"><option value="">预设下局牌型…</option>${PRESETS.map((k) => `<option value="${k}" ${p.preset === k ? 'selected' : ''}>${state.presets[k]}</option>`).join('')}</select>
+      </div>
+      <div class="row">
+        <input type="number" placeholder="加/减筹码数量（负数扣）" data-chips="${p.id}" style="flex:2;margin:0">
+        <button data-give="${p.id}">增减筹码</button>
+        <button data-dealer="${p.id}" class="grey">设为庄家</button>
+        <button data-kick="${p.id}" class="danger">踢出</button>
+      </div>`;
+    $('players').appendChild(div);
+  });
+  // preset selects
+  document.querySelectorAll('[data-preset]').forEach((s) => s.onchange = () => {
+    if (s.value) adminAction('preset', { playerId: s.dataset.preset, handType: s.value });
+    else adminAction('clearPreset', { playerId: s.dataset.preset });
+  });
+  document.querySelectorAll('[data-give]').forEach((b) => b.onclick = () => {
+    const inp = document.querySelector(`[data-chips="${b.dataset.give}"]`);
+    adminAction('giveChips', { playerId: b.dataset.give, amount: +inp.value });
+  });
+  document.querySelectorAll('[data-dealer]').forEach((b) => b.onclick = () => adminAction('changeDealer', { playerId: b.dataset.dealer }));
+  document.querySelectorAll('[data-kick]').forEach((b) => b.onclick = () => { if (confirm('确定踢出该玩家？')) adminAction('kick', { playerId: b.dataset.kick }); });
+  // hand cards: click to swap with selected deck card
+  document.querySelectorAll('.player .card').forEach((el) => el.onclick = () => {
+    if (!selDeckCard) { alert('先在下方剩余牌堆里点一张牌，再点手牌交换。'); return; }
+    const playerDiv = el.closest('.player');
+    const idx = [...playerDiv.querySelectorAll('.card')].indexOf(el);
+    const pid = playerDiv.querySelector('[data-preset]').dataset.preset;
+    adminAction('swap', { playerId: pid, cardIndex: idx, newCardId: selDeckCard });
+    selDeckCard = null;
+  });
+  // deck
+  const deckEl = $('deck');
+  deckEl.innerHTML = (state.remainingDeck || []).map((c) => cardHtml(c, c.id === selDeckCard ? 'sel' : '')).join('') || '<span style="color:#888">牌堆为空（未发牌或已发完）</span>';
+  deckEl.querySelectorAll('.card').forEach((el) => el.onclick = () => {
+    selDeckCard = el.dataset.card;
+    deckEl.querySelectorAll('.card').forEach((x) => x.classList.toggle('sel', x.dataset.card === selDeckCard));
+  });
+}
+$('btnStart').onclick = () => adminAction('start');
+$('btnAdvance').onclick = () => adminAction('advance');
+$('btnSettle').onclick = () => adminAction('settle');
+const q = new URLSearchParams(location.search);
+if (q.get('room')) $('roomId').value = q.get('room').toUpperCase();
+</script>
+</body>
+</html>
