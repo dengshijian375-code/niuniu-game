@@ -17,6 +17,28 @@ const BET_MS = 30000;
 const REVEAL_MS = 30000;
 const ONLINE_MS = 20000; // no SSE/state contact within this => offline
 
+// ---------- player identity ----------
+// Fixed pool of 6 distinct color/avatar pairs, one per seat at a table.
+// Assignment always picks the first pair not currently used in the room,
+// so a kicked player's pair can be reused only after they are gone —
+// never by seat index alone (a seat index could be reused by a new player).
+const IDENTITY_POOL = [
+  { color: '#e74c3c', avatar: '🦊' },
+  { color: '#3498db', avatar: '🐼' },
+  { color: '#2ecc71', avatar: '🐶' },
+  { color: '#f39c12', avatar: '🐱' },
+  { color: '#9b59b6', avatar: '🐯' },
+  { color: '#1abc9c', avatar: '🦁' },
+];
+function assignIdentity(room, seat) {
+  const used = new Set(room.players.filter((p) => p.color).map((p) => p.color + '|' + p.avatar));
+  const free = IDENTITY_POOL.find((pair) => !used.has(pair.color + '|' + pair.avatar));
+  if (free) return { color: free.color, avatar: free.avatar };
+  // Room is max 6 so this should not happen; fall back to seat index.
+  const pair = IDENTITY_POOL[seat % IDENTITY_POOL.length];
+  return { color: pair.color, avatar: pair.avatar };
+}
+
 // ---------- cards ----------
 const SUITS = ['S', 'H', 'C', 'D']; // spades > hearts > clubs > diamonds
 const SUIT_RANK = { S: 4, H: 3, C: 2, D: 1 };
@@ -181,7 +203,7 @@ function createRoom(opts) {
     dealerStreak: 0,
     prevDealerId: null,
     hostId: null,
-    players: [], // {id,nickname,chips,seat,online,lastSeen,grabbed,ready,bet,revealed,hand,preset}
+    players: [], // {id,nickname,chips,seat,online,lastSeen,grabbed,ready,bet,revealed,hand,preset,color,avatar}
     deck: [],
     settlement: null, // {results:[{playerId,nickname,hand,eval,bet,delta}], dealerDelta}
     chat: [], // {id,playerId,nickname,text,emote,ts}
@@ -248,14 +270,17 @@ function endReady(room) {
 }
 function dealCards(room) {
   const deck = shuffle(newDeck());
+  // Preset hands first: build them from the full deck so an admin preset
+  // never silently fails because another player's random draw took its cards.
   for (const p of room.players) {
     if (p.preset) {
       const hand = buildPresetHand(deck, p.preset);
       p.hand = hand || deck.splice(0, 5);
       p.preset = null;
-    } else {
-      p.hand = deck.splice(0, 5);
     }
+  }
+  for (const p of room.players) {
+    if (!p.hand) p.hand = deck.splice(0, 5);
   }
   room.deck = deck; // remaining deck (for admin swaps)
 }
@@ -327,6 +352,7 @@ function publicState(room, viewerId) {
     onlineCount: room.players.filter((p) => p.online).length,
     players: room.players.map((p) => ({
       id: p.id, nickname: p.nickname, chips: p.chips, seat: p.seat,
+      color: p.color, avatar: p.avatar,
       online: p.online, grabbed: p.grabbed, ready: p.ready, bet: p.bet,
       revealed: p.revealed, isDealer: p.id === room.dealerId, isHost: p.id === room.hostId,
       isMe: p.id === viewerId,
@@ -406,7 +432,8 @@ const server = http.createServer(async (req, res) => {
         betCap: Number(b.betCap) > 0 ? Math.floor(Number(b.betCap)) : 500,
         totalRounds: Number(b.totalRounds) > 0 ? Math.floor(Number(b.totalRounds)) : 10,
       });
-      const player = { id: uid(), nickname, chips: room.initialChips, seat: 0, online: true, lastSeen: Date.now(), grabbed: null, ready: false, bet: 0, revealed: false, hand: null, preset: null };
+      const ident = assignIdentity(room, 0);
+      const player = { id: uid(), nickname, chips: room.initialChips, seat: 0, color: ident.color, avatar: ident.avatar, online: true, lastSeen: Date.now(), grabbed: null, ready: false, bet: 0, revealed: false, hand: null, preset: null };
       room.players.push(player);
       room.hostId = player.id;
       return sendJson(res, 200, { roomId: room.id, playerId: player.id, state: publicState(room, player.id) });
@@ -421,14 +448,15 @@ const server = http.createServer(async (req, res) => {
       refreshOnline(room);
       const existing = room.players.find((p) => p.nickname === nickname);
       if (existing) {
-        if (existing.online) return sendJson(res, 409, { error: '该昵称已在牌桌上在线，不能顶替' });
+        if (existing.online) return sendJson(res, 409, { error: '该昵称已有人在牌桌上使用（在线），请换一个昵称' });
         existing.online = true; existing.lastSeen = Date.now();
         return sendJson(res, 200, { roomId: room.id, playerId: existing.id, rejoined: true, state: publicState(room, existing.id) });
       }
       if (room.players.length >= 6) return sendJson(res, 403, { error: '房间已满（6人）' });
       if (room.phase !== 'lobby' && room.phase !== 'finished' && room.phase !== 'settle')
         return sendJson(res, 403, { error: '本局进行中，无法加入' });
-      const player = { id: uid(), nickname, chips: room.initialChips, seat: room.players.length, online: true, lastSeen: Date.now(), grabbed: null, ready: false, bet: 0, revealed: false, hand: null, preset: null };
+      const ident = assignIdentity(room, room.players.length);
+      const player = { id: uid(), nickname, chips: room.initialChips, seat: room.players.length, color: ident.color, avatar: ident.avatar, online: true, lastSeen: Date.now(), grabbed: null, ready: false, bet: 0, revealed: false, hand: null, preset: null };
       room.players.push(player);
       broadcast(room);
       return sendJson(res, 200, { roomId: room.id, playerId: player.id, state: publicState(room, player.id) });

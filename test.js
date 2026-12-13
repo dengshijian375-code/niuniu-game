@@ -6,6 +6,7 @@ function check(name, cond, extra = '') {
   if (cond) { pass++; console.log(`  PASS ${name}`); }
   else { fail++; console.log(`  FAIL ${name} ${extra}`); }
 }
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function api(path, method = 'GET', body = null) {
   const r = await fetch(BASE + path, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : null });
   const j = await r.json().catch(() => ({}));
@@ -103,6 +104,42 @@ async function state(roomId, pid) { return api(`/api/rooms/${roomId}/state?playe
   console.log('== 12. admin bad token rejected ==');
   const badTok = await api('/api/admin/action', 'POST', { roomId, token: 'nope', type: 'giveChips', playerId: p2, amount: 1 });
   check('bad admin token -> 401', badTok.status === 401, JSON.stringify(badTok));
+
+  console.log('== 13. player identity: color/avatar/seat, nickname collision, rejoin stability ==');
+  // Fresh room so these checks stay independent of sections 1-12.
+  const c2 = await api('/api/rooms', 'POST', { nickname: '大牛', adminPassword: 'admin123', basePoints: 5, initialChips: 1000, betCap: 500, totalRounds: 10 });
+  check('identity room created', c2.ok && c2.roomId, JSON.stringify(c2));
+  const room2 = c2.roomId, host2 = c2.playerId;
+  const sH2 = await state(room2, host2);
+  const h2 = sH2.players.find((p) => p.id === host2);
+  check('creator has seat 0 + color + avatar', h2.seat === 0 && typeof h2.color === 'string' && h2.color.startsWith('#') && !!h2.avatar, JSON.stringify(h2));
+  const jB = await api(`/api/rooms/${room2}/join`, 'POST', { nickname: '二牛' });
+  check('二牛 joins', jB.ok && jB.playerId, JSON.stringify(jB));
+  const pB = jB.playerId;
+  const jC = await api(`/api/rooms/${room2}/join`, 'POST', { nickname: '三牛' });
+  check('三牛 joins', jC.ok && jC.playerId, JSON.stringify(jC));
+  const pC = jC.playerId;
+  const s2all = await state(room2, host2);
+  const b2 = s2all.players.find((p) => p.id === pB);
+  const c3 = s2all.players.find((p) => p.id === pC);
+  check('二牛 seat 1, 三牛 seat 2', b2.seat === 1 && c3.seat === 2, JSON.stringify([b2.seat, c3.seat]));
+  check('three players have distinct colors', new Set([h2.color, b2.color, c3.color]).size === 3, JSON.stringify([h2.color, b2.color, c3.color]));
+  check('three players have distinct avatars', new Set([h2.avatar, b2.avatar, c3.avatar]).size === 3, JSON.stringify([h2.avatar, b2.avatar, c3.avatar]));
+  const dup = await api(`/api/rooms/${room2}/join`, 'POST', { nickname: '大牛' });
+  check('online nickname join -> 409 with clear message', dup.status === 409 && /昵称/.test(dup.error || ''), JSON.stringify(dup));
+  const good2 = await api('/api/admin/login', 'POST', { roomId: room2, password: 'admin123' });
+  const s2adm = await api(`/api/admin/state?roomId=${room2}&token=${good2.token}`);
+  const b2adm = s2adm.players.find((p) => p.id === pB);
+  check('admin state exposes seat/color/avatar', b2adm && b2adm.seat === 1 && b2adm.color === b2.color && b2adm.avatar === b2.avatar, JSON.stringify(b2adm));
+  // Let 二牛 go offline (ONLINE_MS = 20s; no state contact with him during the wait),
+  // then rejoin with the same nickname: must restore the SAME player object.
+  console.log('  (waiting ~21s for 二牛 to go offline…)');
+  await sleep(21000);
+  const rj2 = await api(`/api/rooms/${room2}/rejoin`, 'POST', { nickname: '二牛' });
+  check('offline rejoin ok + same player id', rj2.ok && rj2.rejoined === true && rj2.playerId === pB, JSON.stringify(rj2));
+  const s2rj = await state(room2, pB);
+  const b2rj = s2rj.players.find((p) => p.id === pB);
+  check('rejoin keeps seat/color/avatar', b2rj.seat === 1 && b2rj.color === b2.color && b2rj.avatar === b2.avatar, JSON.stringify(b2rj));
 
   console.log(`\nRESULT: ${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
