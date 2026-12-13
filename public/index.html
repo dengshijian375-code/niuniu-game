@@ -106,7 +106,7 @@ body { overflow-x: hidden; }
 </style>
 </head>
 <body>
-<div id="disc" class="disc-banner hidden">连接断开，正在重连…</div>
+<div id="disc" class="disc-banner hidden">连接断开，正在重连… <button id="btnDiscLobby" style="margin-left:8px;padding:2px 12px;border-radius:12px;border:0;background:#fff;color:#b91c1c;font-weight:700">回大厅</button></div>
 
 <!-- LOBBY -->
 <div id="lobby" class="container">
@@ -255,13 +255,26 @@ async function api(path, method = 'GET', body = null) {
   if (!r.ok) throw new Error(j.error || ('请求失败 ' + r.status));
   return j;
 }
+function backToLobby(msg) {
+  if (es) es.close(); stopPolling();
+  session = null; localStorage.removeItem('niuniu_session');
+  $('disc').classList.add('hidden');
+  $('table').classList.add('hidden'); $('lobby').classList.remove('hidden');
+  if (msg) $('lobbyErr').textContent = msg;
+}
+$('btnDiscLobby').onclick = () => backToLobby();
 async function fetchState() {
   if (!session) return;
   try {
     const s = await api(`/api/rooms/${session.roomId}/state?playerId=${session.playerId}`);
     state = s; render();
     $('disc').classList.add('hidden');
-  } catch (e) { $('disc').classList.remove('hidden'); }
+  } catch (e) {
+    // Room/player gone (e.g. server restarted and in-memory rooms were wiped):
+    // stop retrying forever and send the player back to the lobby.
+    if (/not found/i.test(e.message || '')) { backToLobby('房间已不存在（服务器重启过），请重新创建或加入房间。'); return; }
+    $('disc').classList.remove('hidden');
+  }
 }
 function connectSSE() {
   if (es) es.close();
